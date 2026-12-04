@@ -1,0 +1,1 @@
+{"description":"象棋經典電腦：伺服器權威的中國象棋網頁遊戲（人機對戰，簡單／中等／困難），獨立版，無須 Muse 執行環境。","engines":{"node":">=20"},"license":"MIT","name":"xiangqi-classic-computer","private":false,"scripts":{"start":"node src/server.mjs","test":"node tests/run-tests.mjs"},"type":"module","version":"1.0.0"}
