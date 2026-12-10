@@ -37,6 +37,22 @@ body {
 }
 
 main { max-width: 1024px; margin: 0 auto; padding: 0 12px 40px; }
+.topbar {
+  max-width: 1024px; margin: 0 auto; padding: 12px;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.topbar-title { font-size: 18px; font-weight: 900; letter-spacing: 0.08em; }
+.topbar-user { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.auth { max-width: 448px; margin: 24px auto 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 20px; }
+.auth h2 { margin: 0 0 12px; font-size: 18px; }
+.auth label { display: block; margin-top: 12px; font-size: 14px; font-weight: 500; }
+.auth input {
+  display: block; width: 100%; margin-top: 6px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+  color: var(--text); font-size: 16px; font-family: inherit;
+}
+.auth .primary { margin-top: 20px; }
+.auth .link-btn { margin-top: 12px; display: block; }
 button { min-height: 2rem; font-family: inherit; cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: default; }
 

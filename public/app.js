@@ -35,11 +35,17 @@ const state = {
   loading: false,
   game: null,
   history: [],
+  user: null,
+  authView: null, // null | "login" | "register" | "forgot" | "reset" | "verify"
+  authMessage: null,
+  resetToken: null,
+  verifyToken: null,
 };
 state.showSetup = state.gameId === null;
 
 async function api(path, options) {
   const res = await fetch(path, {
+    credentials: "same-origin",
     headers: { "content-type": "application/json" },
     ...options,
   });
@@ -229,6 +235,104 @@ async function loadHistory() {
   catch { state.history = []; }
 }
 
+async function loadMe() {
+  try { state.user = (await api("/api/auth/me")).user; }
+  catch { state.user = null; }
+}
+
+function fieldValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : "";
+}
+
+async function doLogin() {
+  try {
+    const out = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ identifier: fieldValue("auth-identifier"), password: document.getElementById("auth-password").value }) });
+    state.user = out.user; state.authView = null; state.authMessage = "登入成功。"; state.notice = null; render();
+  } catch (e) { state.authMessage = e.message; render(); }
+}
+
+async function doRegister() {
+  const password = document.getElementById("auth-password").value;
+  if (password !== document.getElementById("auth-password2").value) { state.authMessage = "兩次輸入的密碼不一致。"; render(); return; }
+  try {
+    const out = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ email: fieldValue("auth-email"), username: fieldValue("auth-username"), password }) });
+    state.authView = null; state.authMessage = out.message; render();
+  } catch (e) { state.authMessage = e.message; render(); }
+}
+
+async function doForgot() {
+  try {
+    const out = await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: fieldValue("auth-email") }) });
+    state.authView = null; state.authMessage = out.message; render();
+  } catch (e) { state.authMessage = e.message; render(); }
+}
+
+async function doReset() {
+  const password = document.getElementById("auth-password").value;
+  if (password !== document.getElementById("auth-password2").value) { state.authMessage = "兩次輸入的密碼不一致。"; render(); return; }
+  try {
+    const out = await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ token: state.resetToken, password }) });
+    state.authView = "login"; state.resetToken = null; state.authMessage = out.message; render();
+  } catch (e) { state.authMessage = e.message; render(); }
+}
+
+async function doLogout() {
+  try { await api("/api/auth/logout", { method: "POST" }); } catch { /* 已登出亦可 */ }
+  state.user = null; state.authMessage = "已登出。"; render();
+}
+
+async function doVerify(token) {
+  try {
+    const out = await api("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) });
+    state.authView = "login"; state.authMessage = out.message;
+  } catch (e) { state.authView = null; state.authMessage = e.message; }
+  render();
+}
+
+function topBar() {
+  const userPart = state.user
+    ? `<span>已登入：${esc(state.user.username)}</span><button type="button" class="link-btn" data-action="logout">登出</button>`
+    : `<button type="button" class="link-btn" data-action="showLogin">登入</button><button type="button" class="link-btn" data-action="showRegister">註冊</button>`;
+  return `<header class="topbar"><span class="font-piece topbar-title">象棋經典電腦</span><span class="topbar-user">${userPart}</span></header>`;
+}
+
+function renderAuth() {
+  if (!state.authView) return "";
+  const msg = state.authMessage ? `<p class="notice">${esc(state.authMessage)}</p>` : "";
+  if (state.authView === "login") {
+    return `<section class="auth"><h2>登入</h2>
+      <label>電郵或使用者名稱<input id="auth-identifier" type="text" autocomplete="username" /></label>
+      <label>密碼<input id="auth-password" type="password" autocomplete="current-password" /></label>
+      <button type="button" class="primary" data-action="login">登入</button>
+      <button type="button" class="link-btn" data-action="showForgot">忘記密碼</button>
+      <button type="button" class="link-btn" data-action="showRegister">未有帳號？立即註冊</button>${msg}</section>`;
+  }
+  if (state.authView === "register") {
+    return `<section class="auth"><h2>註冊</h2>
+      <p class="field-desc">註冊後須到電郵完成驗證，才能登入。</p>
+      <label>電郵<input id="auth-email" type="email" autocomplete="email" /></label>
+      <label>使用者名稱<input id="auth-username" type="text" autocomplete="username" /></label>
+      <label>密碼（至少 8 字）<input id="auth-password" type="password" autocomplete="new-password" /></label>
+      <label>確認密碼<input id="auth-password2" type="password" autocomplete="new-password" /></label>
+      <button type="button" class="primary" data-action="register">註冊</button>
+      <button type="button" class="link-btn" data-action="showLogin">已有帳號？登入</button>${msg}</section>`;
+  }
+  if (state.authView === "forgot") {
+    return `<section class="auth"><h2>忘記密碼</h2>
+      <label>註冊電郵<input id="auth-email" type="email" autocomplete="email" /></label>
+      <button type="button" class="primary" data-action="forgot">寄出重設密碼郵件</button>
+      <button type="button" class="link-btn" data-action="showLogin">返回登入</button>${msg}</section>`;
+  }
+  if (state.authView === "reset") {
+    return `<section class="auth"><h2>重設密碼</h2>
+      <label>新密碼（至少 8 字）<input id="auth-password" type="password" autocomplete="new-password" /></label>
+      <label>確認新密碼<input id="auth-password2" type="password" autocomplete="new-password" /></label>
+      <button type="button" class="primary" data-action="reset">重設密碼</button>${msg}</section>`;
+  }
+  return "";
+}
+
 async function loadGame() {
   state.loading = true;
   render();
@@ -315,6 +419,7 @@ function renderSetup() {
       </ul>
     </div>`;
   return `
+  ${topBar()}
   <main><section class="setup">
     <h1 class="font-piece">人機對戰</h1>
     <p class="sub">經典電腦棋手・簡單／中等／困難</p>
@@ -330,6 +435,8 @@ function renderSetup() {
     <button type="button" class="primary" data-action="newGame" ${state.busy ? "disabled" : ""}>${state.busy ? "開局中…" : "開始對局"}</button>
     ${state.game ? `<button type="button" class="secondary" data-action="backToGame">返回目前對局</button>` : ""}
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ""}
+    ${state.authMessage && !state.authView ? `<p class="notice">${esc(state.authMessage)}</p>` : ""}
+    ${renderAuth()}
     ${history}
   </section></main>`;
 }
@@ -347,7 +454,9 @@ function renderGame() {
       <td class="font-piece black-move">${row.black ? esc(row.black) : ""}</td></tr>`).join("")}
     </tbody></table>`;
   return `
+  ${topBar()}
   <main><section style="padding-top:16px">
+    ${renderAuth()}
     <div class="game-head">
       <p class="meta">第 ${game.id} 局・難度：${DIFF_LABEL[game.difficulty]}・你執${COLOR_LABEL[game.playerColor]}</p>
       <p class="status ${game.status === "playing" && game.inCheck ? "check" : ""}" role="status">${esc(statusText(game))}</p>
@@ -420,9 +529,32 @@ document.addEventListener("click", async (e) => {
   else if (action === "cancelResign") { state.confirmResign = false; render(); }
   else if (action === "resign") { await doResign(); }
   else if (action === "flip") { state.flipped = !state.flipped; render(); }
+  else if (action === "showLogin") { state.authView = "login"; state.authMessage = null; render(); }
+  else if (action === "showRegister") { state.authView = "register"; state.authMessage = null; render(); }
+  else if (action === "showForgot") { state.authView = "forgot"; state.authMessage = null; render(); }
+  else if (action === "login") { await doLogin(); }
+  else if (action === "register") { await doRegister(); }
+  else if (action === "forgot") { await doForgot(); }
+  else if (action === "reset") { await doReset(); }
+  else if (action === "logout") { await doLogout(); }
 });
 
+document.addEventListener("submit", (e) => e.preventDefault());
+
 (async () => {
+  await loadMe();
+  const params = new URLSearchParams(location.search);
+  if (params.get("verify")) {
+    state.verifyToken = params.get("verify");
+    history.replaceState(null, "", location.pathname);
+    await doVerify(state.verifyToken);
+    return;
+  }
+  if (params.get("reset")) {
+    state.resetToken = params.get("reset");
+    state.authView = "reset";
+    history.replaceState(null, "", location.pathname);
+  }
   if (state.gameId !== null) { await loadGame(); }
   else { await loadHistory(); render(); }
 })();
