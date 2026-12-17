@@ -12,6 +12,7 @@ import {
   idx,
   initialBoard,
   initialState,
+  isAttacked,
   legalMoves,
   notationFor,
 } from "../src/engine.mjs";
@@ -30,6 +31,32 @@ console.log("開局合法步：");
 const opening = legalMoves(initialBoard(), "r");
 check("紅方開局合法步為 44 步", opening.length === 44, `(實際 ${opening.length})`);
 check("黑方開局合法步為 44 步", legalMoves(initialBoard(), "b").length === 44);
+
+// ---------- 引擎：馬腿攻擊判定（回歸測試） ----------
+console.log("馬腿攻擊判定：");
+{
+  // 目標 (4,4)，黑馬 (6,5)：正確腿格為 (5,5)
+  const horseBoard = (block) => {
+    const b = Array(90).fill(null);
+    b[idx(4, 4)] = "rK";
+    b[idx(6, 5)] = "bH";
+    if (block) b[idx(block[0], block[1])] = "rP";
+    return b;
+  };
+  check("馬無蹩腿時攻擊成立", isAttacked(horseBoard(null), idx(4, 4), "b") === true);
+  check("馬腿被蹩時不算將軍", isAttacked(horseBoard([5, 5]), idx(4, 4), "b") === false);
+  check("非腿格被佔不影響馬的攻擊", isAttacked(horseBoard([5, 4]), idx(4, 4), "b") === true);
+  // 目標 (4,4)，黑馬 (5,6)：正確腿格同為 (5,5)
+  const horseBoard2 = (block) => {
+    const b = Array(90).fill(null);
+    b[idx(4, 4)] = "rK";
+    b[idx(5, 6)] = "bH";
+    if (block) b[idx(block[0], block[1])] = "rP";
+    return b;
+  };
+  check("橫向馬腿被蹩時不算將軍", isAttacked(horseBoard2([5, 5]), idx(4, 4), "b") === false);
+  check("橫向非腿格被佔不影響攻擊", isAttacked(horseBoard2([4, 5]), idx(4, 4), "b") === true);
+}
 
 // ---------- 引擎：四字記譜 ----------
 console.log("四字記譜：");
@@ -119,6 +146,29 @@ try {
   check("認輸後電腦獲勝", resigned.data.status === "finished" && resigned.data.winner === "b" && resigned.data.resultReason === "認輸");
   const afterEnd = await post(`/api/games/${gameId}/move`, { from: idx(7, 1), to: idx(7, 4) });
   check("終局後再行棋被拒絕", afterEnd.status === 400);
+
+  // 請求格式與上限（回歸測試）
+  const postRaw = async (p, raw) => {
+    const r = await fetch(`${base}${p}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: raw,
+    });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  };
+  const malformed = await postRaw("/api/games", "{not json");
+  check("格式錯誤的 JSON 回傳 400", malformed.status === 400, `(狀態 ${malformed.status})`);
+  const nullBody = await postRaw("/api/games", "null");
+  check("null 請求主體回傳 400", nullBody.status === 400, `(狀態 ${nullBody.status})`);
+  const arrayBody = await postRaw("/api/games", "[]");
+  check("陣列請求主體回傳 400", arrayBody.status === 400, `(狀態 ${arrayBody.status})`);
+  const oversized = await postRaw("/api/games", "x".repeat(128 * 1024));
+  check("過大請求主體回傳 413", oversized.status === 413, `(狀態 ${oversized.status})`);
+  const negativeLimit = await get("/api/games?limit=-1");
+  check("負數 limit 被限制為 0", negativeLimit.status === 200 && negativeLimit.data.games.length === 0,
+    `(狀態 ${negativeLimit.status}，數量 ${negativeLimit.data.games?.length})`);
+  const normalLimit = await get("/api/games?limit=1");
+  check("正常 limit 只回傳指定數量", normalLimit.status === 200 && normalLimit.data.games.length === 1);
   httpOk = true;
 } finally {
   child.kill();

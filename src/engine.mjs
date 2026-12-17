@@ -80,10 +80,10 @@ export function isAttacked(board, target, byColor) {
     const r = tr + dr, c = tc + dc;
     if (!inBoard(r, c)) continue;
     if (board[idx(r, c)] !== `${byColor}H`) continue;
-    // 腿格：馬與目標之間、貼近馬的直線格
+    // 腿格：貼近馬的直線格（由馬的位置起計，不是貼近目標）
     const legIndex = idx(
-      Math.abs(dr) === 2 ? tr + Math.sign(dr) : tr,
-      Math.abs(dc) === 2 ? tc + Math.sign(dc) : tc,
+      Math.abs(dr) === 2 ? r - Math.sign(dr) : r,
+      Math.abs(dc) === 2 ? c - Math.sign(dc) : c,
     );
     if (!board[legIndex]) return true;
   }

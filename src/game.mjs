@@ -176,7 +176,10 @@ export function offerDraw(id) {
 }
 
 export function listGames(limit = 10) {
-  const rows = [...games.values()].sort((a, b) => b.id - a.id).slice(0, Math.min(limit, 50));
+  const safeLimit = Number.isFinite(limit)
+    ? Math.max(0, Math.min(50, Math.floor(limit)))
+    : 10;
+  const rows = [...games.values()].sort((a, b) => b.id - a.id).slice(0, safeLimit);
   return {
     games: rows.map((row) => ({
       id: row.id,

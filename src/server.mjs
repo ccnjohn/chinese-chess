@@ -28,12 +28,42 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+
 async function readJson(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let total = 0;
+  let tooLarge = false;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > MAX_BODY_BYTES) {
+      // 繼續讀完但不再儲存，避免過大請求佔用過多記憶體。
+      tooLarge = true;
+      continue;
+    }
+    chunks.push(chunk);
+  }
+  if (tooLarge) {
+    const e = new Error("請求內容過大");
+    e.status = 413;
+    throw e;
+  }
   const text = Buffer.concat(chunks).toString("utf-8");
   if (!text) return {};
-  return JSON.parse(text);
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    const e = new Error("請求格式不正確");
+    e.status = 400;
+    throw e;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const e = new Error("請求格式不正確");
+    e.status = 400;
+    throw e;
+  }
+  return parsed;
 }
 
 function parseId(segment) {
@@ -55,8 +85,11 @@ async function handleApi(req, res, url) {
       return sendJson(res, 201, newGame(body.difficulty ?? "medium", body.playerColor ?? "r"));
     }
     if (req.method === "GET" && parts.length === 2) {
-      const limit = Number(url.searchParams.get("limit") || 10);
-      return sendJson(res, 200, listGames(Number.isFinite(limit) ? limit : 10));
+      const rawLimit = Number(url.searchParams.get("limit") || 10);
+      const limit = Number.isFinite(rawLimit)
+        ? Math.max(0, Math.min(50, Math.floor(rawLimit)))
+        : 10;
+      return sendJson(res, 200, listGames(limit));
     }
     const id = parseId(parts[2]);
     if (req.method === "GET" && parts.length === 3) {
